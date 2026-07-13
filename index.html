@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>APIs Under Attack — API Security Workshop · apidays Bangalore 2026</title>
+
+<!-- ===========================================================
+     FONTS — 8-Bit Orbit three-face stack (never substitute):
+     Tektur = display · Chakra Petch = body · Space Mono = HUD/labels
+     =========================================================== -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Tektur:wght@500;700;900&family=Chakra+Petch:wght@400;500;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+
+<style>
+/* ===========================================================
+   THEME — 8-Bit Orbit re-skinned to the AKAMAI BRAND palette.
+   Change these variables to retune the whole deck.
+   Brand rules honored throughout:
+     • Blessed pairings: Navy+Orange, Navy+White, Orange+White
+     • FORBIDDEN: Akamai Blue touching Akamai Orange  -> kept apart
+     • Secondary colors (green/lavender) only ever sit on a primary
+   =========================================================== */
+:root{
+  /* Akamai primary */
+  --navy:#002F6C;        /* structural: shadows, pill fills, dark cards, grid on color */
+  --blue:#00A4EB;        /* primary glow: headlines on dark, bars, brackets, nav */
+  --orange:#FF8B00;      /* alert / hero accent / "attack" / featured halos */
+  --white:#FFFFFF;
+  /* Akamai secondary (accent only, anchored on a primary) */
+  --green:#00CD63;       /* success / "caught" semantics */
+  --lavender:#7A7CFF;
+  --sand:#FAE6C3;
+  --red:#F02B1F;
+  /* deepened navy ground for the cosmic-void base */
+  --void:#00112A;
+  --void2:#001B44;
+
+  --stage-bg:var(--void);
+  --body-ink:rgba(255,255,255,.74);   /* softened white body on dark */
+
+  --ease:cubic-bezier(0.22,1,0.36,1);
+}
+
+/* ===========================================================
+   viewport-base.css — MANDATORY fixed 16:9 stage (included in full)
+   =========================================================== */
+html,body{width:100%;height:100%;margin:0;overflow:hidden;background:var(--stage-bg,#000);}
+.deck-viewport{position:fixed;inset:0;overflow:hidden;background:var(--stage-bg,#000);}
+.deck-stage{position:absolute;left:0;top:0;width:1920px;height:1080px;overflow:hidden;transform-origin:0 0;background:var(--void);}
+.slide{position:absolute;inset:0;width:1920px;height:1080px;overflow:hidden;display:block;visibility:hidden;opacity:0;pointer-events:none;background:transparent;}
+.slide.active,.slide.visible{visibility:visible;opacity:1;pointer-events:auto;z-index:1;}
+img,video,canvas,svg{max-width:100%;max-height:100%;}
+.deck-controls{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:1000;}
+@media print{
+  html,body{width:1920px;height:auto;overflow:visible;background:#fff;}
+  .deck-viewport{position:static;overflow:visible;background:#fff;}
+  .deck-stage{position:static;width:auto;height:auto;transform:none!important;background:none;}
+  .slide{position:relative;display:block!important;visibility:visible!important;opacity:1!important;pointer-events:auto!important;width:1920px;height:1080px;break-after:page;page-break-after:always;}
+  .slide:last-child{break-after:auto;page-break-after:auto;}
+  .deck-controls{display:none!important;}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.2s!important;}
+}
+
+/* ===========================================================
+   GLOBAL / RESET
+   =========================================================== */
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:'Chakra Petch',sans-serif;color:var(--white);cursor:crosshair;}
+.deck-stage{cursor:crosshair;}
+
+/* ===========================================================
+   ATMOSPHERE — shared across all slides (the system's identity).
+   .atmos-bg (grid + starfield) sits behind slides;
+   .atmos-fg (grain + scanlines + CRT vignette) sits above slides.
+   =========================================================== */
+.atmos-bg{position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-color:var(--void);
+  background-image:
+    radial-gradient(80% 60% at 82% 8%, rgba(0,164,235,.16), transparent 55%),   /* blue glow */
+    radial-gradient(70% 55% at 10% 96%, rgba(0,205,99,.10), transparent 55%),     /* green glow */
+    linear-gradient(rgba(0,164,235,.06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,164,235,.06) 1px, transparent 1px);
+  background-size:100% 100%,100% 100%,40px 40px,40px 40px;}
+.atmos-fg{position:absolute;inset:0;z-index:60;pointer-events:none;}
+.atmos-fg::before{content:"";position:absolute;inset:0;opacity:.05;mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");}
+.atmos-fg::after{content:"";position:absolute;inset:0;
+  background:repeating-linear-gradient(0deg,transparent 0 2px,rgba(0,10,30,.16) 2px 4px),
+             radial-gradient(120% 120% at 50% 50%,transparent 56%,rgba(0,6,20,.62) 100%);}
+
+/* starfield squares */
+.stars{position:absolute;inset:0;}
+.star{position:absolute;width:4px;height:4px;opacity:.85;animation:tw 2.6s steps(2) infinite;}
+@keyframes tw{50%{opacity:.12}}
+
+/* ===========================================================
+   SLIDE LAYOUT
+   =========================================================== */
+.slide-content{position:absolute;inset:0;z-index:10;display:flex;flex-direction:column;justify-content:center;
+  padding:104px 128px;}
+.slide-content.center{align-items:flex-start;}
+
+/* corner brackets frame the whole stage on every slide */
+.frame-br{position:absolute;width:56px;height:56px;z-index:11;border:5px solid var(--blue);}
+.frame-br.tl{top:56px;left:64px;border-right:0;border-bottom:0;}
+.frame-br.tr{top:56px;right:64px;border-left:0;border-bottom:0;}
+.frame-br.bl{bottom:56px;left:64px;border-right:0;border-top:0;}
+.frame-br.brr{bottom:56px;right:64px;border-left:0;border-top:0;}
+.orange-frame .frame-br{border-color:var(--orange);}
+.green-frame .frame-br{border-color:var(--green);}
+
+/* ===========================================================
+   COMPONENTS
+   =========================================================== */
+/* label pill — universal eyebrow: navy fill, mono text, wide tracking */
+.pill{display:inline-flex;align-items:center;gap:10px;font-family:'Space Mono',monospace;font-weight:700;
+  font-size:22px;letter-spacing:.2em;text-transform:uppercase;background:var(--navy);color:var(--orange);
+  padding:10px 20px;box-shadow:6px 6px 0 var(--void);width:max-content;}
+.pill.blue{color:var(--blue);}
+.pill.green{color:var(--green);}
+.pill.white{color:var(--white);}
+/* on colored ground, pill inverts */
+.on-color .pill{box-shadow:6px 6px 0 rgba(0,17,42,.25);}
+
+/* eyebrow standalone (mono) */
+.eyebrow{font-family:'Space Mono',monospace;font-size:26px;letter-spacing:.4em;text-transform:uppercase;color:var(--green);}
+
+/* Tektur display scale (authored at 1920 stage size) */
+.hero{font-family:'Tektur',sans-serif;font-weight:900;line-height:.92;letter-spacing:.01em;text-transform:uppercase;}
+.h-xl{font-size:172px;}
+.h-lg{font-size:112px;}
+.h-md{font-size:78px;}
+.h-sm{font-size:60px;}
+.headline{font-family:'Tektur',sans-serif;font-weight:700;color:var(--blue);text-transform:uppercase;line-height:1.04;letter-spacing:.01em;}
+/* hero text-shadow cascade — navy only (keeps blue & orange from ever touching) */
+.txt-shadow{text-shadow:4px 4px 0 var(--navy),8px 8px 0 var(--void);}
+.txt-shadow-sm{text-shadow:3px 3px 0 var(--navy);}
+.ink-orange{color:var(--orange);}
+.ink-blue{color:var(--blue);}
+.ink-green{color:var(--green);}
+.ink-white{color:var(--white);}
+/* preserve exact casing (e.g. crAPI) even inside uppercased headings/labels */
+.brand{text-transform:none !important;}
+
+.lede{font-family:'Chakra Petch',sans-serif;font-weight:400;font-size:34px;line-height:1.62;color:var(--body-ink);max-width:1180px;}
+.lede b{color:var(--blue);font-weight:700;}
+.lede .g{color:var(--green);font-weight:700;}
+.lede .o{color:var(--orange);font-weight:700;}
+.small{font-size:26px;line-height:1.6;color:var(--body-ink);}
+
+/* hero badges (outline chips) */
+.badges{display:flex;gap:18px;flex-wrap:wrap;}
+.badge{font-family:'Space Mono',monospace;font-size:21px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  padding:12px 20px;border:3px solid var(--white);color:var(--white);box-shadow:6px 6px 0 var(--void);}
+.badge.fill-o{background:var(--orange);color:var(--navy);border-color:var(--void);}
+.badge.fill-g{background:var(--green);color:var(--navy);border-color:var(--void);}
+.badge.out-b{background:transparent;color:var(--blue);border-color:var(--blue);}
+
+/* generic card with L-brackets */
+.card{position:relative;background:rgba(0,164,235,.06);border:2px solid rgba(0,164,235,.22);padding:34px 32px;}
+.card .cb{position:absolute;width:22px;height:22px;border:4px solid var(--blue);}
+.card .cb.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;}
+.card .cb.brr{bottom:-2px;right:-2px;border-left:0;border-top:0;}
+.card.danger{background:rgba(255,139,0,.08);border-color:rgba(255,139,0,.3);}
+.card.danger .cb{border-color:var(--orange);}
+.card.good{background:rgba(0,205,99,.08);border-color:rgba(0,205,99,.28);}
+.card.good .cb{border-color:var(--green);}
+.card h3{font-family:'Tektur',sans-serif;font-weight:700;font-size:34px;color:var(--white);margin-bottom:12px;text-transform:uppercase;letter-spacing:.01em;}
+.card p{font-size:23px;line-height:1.5;color:var(--body-ink);}
+.card .tag{font-family:'Space Mono',monospace;font-size:17px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;}
+
+/* date chip */
+.datechip{display:inline-block;font-family:'Space Mono',monospace;font-size:18px;background:var(--navy);color:var(--blue);padding:4px 12px;letter-spacing:.06em;margin-bottom:16px;}
+
+/* stat block */
+.statgrid{display:flex;gap:32px;}
+.stat{position:relative;flex:1;background:rgba(0,164,235,.07);border:2px solid rgba(0,164,235,.2);padding:36px 28px;}
+.stat .num{font-family:'Tektur',sans-serif;font-weight:900;font-size:82px;line-height:1;color:var(--blue);}
+.stat .num.o{color:var(--orange);}
+.stat .num.g{color:var(--green);}
+.stat .lbl{font-family:'Space Mono',monospace;font-size:19px;letter-spacing:.1em;text-transform:uppercase;color:var(--body-ink);margin-top:12px;line-height:1.4;}
+.stat .cb{position:absolute;width:20px;height:20px;border:4px solid var(--blue);}
+.stat .cb.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;}
+.stat .cb.brr{bottom:-2px;right:-2px;border-left:0;border-top:0;}
+
+/* code / request block */
+.req{background:rgba(0,17,42,.72);border:2px solid rgba(0,164,235,.28);border-left:5px solid var(--orange);
+  padding:28px 32px;font-family:'Space Mono',monospace;}
+.req .rh{display:flex;justify-content:space-between;font-size:18px;letter-spacing:.14em;text-transform:uppercase;color:var(--body-ink);margin-bottom:16px;}
+.req code{display:block;font-size:30px;color:var(--white);word-break:break-all;line-height:1.4;}
+.req code .m{color:var(--orange);font-weight:700;}
+.req code .hl{background:rgba(255,139,0,.24);color:#ffe0bf;padding:0 6px;}
+.req .flag{display:inline-flex;align-items:center;gap:10px;margin-top:20px;font-size:20px;font-weight:700;color:var(--white);background:var(--orange);padding:8px 16px;letter-spacing:.04em;}
+.req .caught{display:inline-flex;align-items:center;gap:10px;margin-top:16px;font-size:20px;font-weight:700;color:var(--green);letter-spacing:.06em;}
+
+/* the OWASP top-10 grid */
+.owasp{display:grid;grid-template-columns:1fr 1fr;gap:16px 40px;}
+.owasp .row{display:flex;gap:18px;align-items:baseline;padding:10px 0;border-bottom:1px solid rgba(0,164,235,.14);}
+.owasp .code{font-family:'Space Mono',monospace;font-weight:700;font-size:22px;color:var(--blue);min-width:78px;}
+.owasp .nm{font-family:'Tektur',sans-serif;font-weight:700;font-size:25px;color:var(--white);text-transform:uppercase;letter-spacing:.01em;}
+.owasp .gl{font-size:20px;color:var(--body-ink);}
+.owasp .row.hot .code{color:var(--orange);}
+.owasp .row.hot .nm{color:var(--orange);}
+
+/* flow (the workshop loop) */
+.flow{display:flex;align-items:stretch;gap:0;}
+.flow .step{position:relative;flex:1;padding:34px 26px;background:rgba(0,164,235,.06);border:2px solid rgba(0,164,235,.2);}
+.flow .step .cb{position:absolute;width:20px;height:20px;border:4px solid var(--blue);}
+.flow .step .cb.tl{top:-2px;left:-2px;border-right:0;border-bottom:0;}
+.flow .step .cb.brr{bottom:-2px;right:-2px;border-left:0;border-top:0;}
+.flow .step .n{font-family:'Space Mono',monospace;font-size:18px;letter-spacing:.14em;color:var(--body-ink);}
+.flow .step h4{font-family:'Tektur',sans-serif;font-weight:900;font-size:38px;text-transform:uppercase;margin:8px 0 12px;letter-spacing:.01em;}
+.flow .step p{font-size:21px;line-height:1.45;color:var(--body-ink);}
+.flow .arrow{display:flex;align-items:center;justify-content:center;font-family:'Tektur',sans-serif;font-weight:900;
+  font-size:44px;color:var(--blue);padding:0 14px;}
+.flow .step.s1 h4{color:var(--orange);} .flow .step.s1{background:rgba(255,139,0,.08);border-color:rgba(255,139,0,.28);} .flow .step.s1 .cb{border-color:var(--orange);}
+.flow .step.s2 h4{color:var(--blue);}
+.flow .step.s3 h4{color:var(--green);} .flow .step.s3{background:rgba(0,205,99,.08);border-color:rgba(0,205,99,.26);} .flow .step.s3 .cb{border-color:var(--green);}
+.flow .step.s4 h4{color:var(--green);} .flow .step.s4{background:rgba(0,205,99,.08);border-color:rgba(0,205,99,.26);} .flow .step.s4 .cb{border-color:var(--green);}
+
+/* findings panel (the reveal) */
+.findings{display:flex;flex-direction:column;gap:14px;}
+.finding{display:flex;align-items:center;gap:22px;background:rgba(0,17,42,.6);border:2px solid rgba(0,205,99,.22);padding:20px 26px;}
+.finding .code{font-family:'Space Mono',monospace;font-weight:700;font-size:20px;color:var(--blue);min-width:70px;}
+.finding .nm{font-family:'Tektur',sans-serif;font-weight:700;font-size:26px;color:var(--white);text-transform:uppercase;flex:1;letter-spacing:.01em;}
+.finding .caught{font-family:'Space Mono',monospace;font-weight:700;font-size:19px;letter-spacing:.1em;color:var(--green);text-transform:uppercase;display:flex;align-items:center;gap:8px;}
+
+/* pixel button (CTA) — Orange fill on navy is a blessed pairing; halo is navy only */
+.pixel-btn{display:inline-flex;align-items:center;gap:14px;font-family:'Tektur',sans-serif;font-weight:700;font-size:34px;
+  text-transform:uppercase;letter-spacing:.06em;background:var(--orange);color:var(--navy);padding:22px 44px;border:0;cursor:crosshair;
+  box-shadow:4px 0 0 var(--navy),0 4px 0 var(--navy),4px 4px 0 var(--navy),8px 4px 0 var(--void),4px 8px 0 var(--void),8px 8px 0 var(--void);
+  transition:transform .12s var(--ease),box-shadow .12s var(--ease);}
+.pixel-btn:hover{transform:translate(2px,2px);box-shadow:4px 0 0 var(--navy),0 4px 0 var(--navy),4px 4px 0 var(--void);}
+
+/* pixel landscape on CTA */
+.landscape{position:absolute;left:0;right:0;bottom:0;height:180px;z-index:1;opacity:.35;display:flex;align-items:flex-end;gap:0;}
+.landscape .mtn{background:var(--navy);flex:1;}
+
+/* colored-ground surface variant (Akamai Blue ground, navy text).
+   NOTE: the blue background is a sibling div (.surface-blue); the text-color
+   overrides must be scoped to the SECTION class .on-color, which IS an
+   ancestor of .slide-content — otherwise blue text renders on the blue field. */
+.surface-blue{background-color:var(--blue);
+  background-image:linear-gradient(rgba(0,47,108,.16) 1px,transparent 1px),linear-gradient(90deg,rgba(0,47,108,.16) 1px,transparent 1px);
+  background-size:40px 40px;z-index:2;}
+.on-color .slide-content{z-index:10;}
+.on-color .headline{color:var(--navy);}
+.on-color .lede{color:rgba(0,17,42,.85);}
+.on-color .lede b{color:var(--navy);}
+.on-color .pill{background:var(--navy);color:var(--white);box-shadow:6px 6px 0 rgba(0,17,42,.3);}
+.on-color .eyebrow{color:var(--navy);}
+.on-color .frame-br{border-color:var(--navy);}
+.on-color .notechip{background:var(--navy);color:var(--green);}
+.on-color .card{background:rgba(255,255,255,.16);border-color:rgba(0,47,108,.28);}
+.on-color .card .cb{border-color:var(--navy);}
+.on-color .card h3{color:var(--navy);}
+.on-color .card p{color:rgba(0,17,42,.8);}
+
+.notechip{display:inline-flex;align-items:center;gap:10px;font-family:'Space Mono',monospace;font-size:20px;letter-spacing:.08em;
+  background:var(--navy);color:var(--green);padding:10px 18px;text-transform:uppercase;}
+
+.footline{position:absolute;left:128px;bottom:60px;font-family:'Space Mono',monospace;font-size:22px;letter-spacing:.1em;color:#8fa6c6;z-index:11;}
+.src{font-family:'Space Mono',monospace;font-size:16px;color:#6f88ab;letter-spacing:.04em;margin-top:14px;}
+
+/* house rules list */
+.rules{display:flex;flex-direction:column;gap:14px;max-width:1560px;}
+.rule{display:flex;align-items:center;gap:26px;background:rgba(0,164,235,.05);border:2px solid rgba(0,164,235,.16);border-left:4px solid var(--orange);padding:16px 28px;}
+.rule .rn{font-family:'Tektur',sans-serif;font-weight:900;font-size:44px;color:var(--orange);min-width:72px;line-height:1;}
+.rule h4{font-family:'Tektur',sans-serif;font-weight:700;font-size:30px;color:var(--white);text-transform:uppercase;letter-spacing:.01em;margin-bottom:4px;}
+.rule p{font-size:22px;line-height:1.4;color:var(--body-ink);}
+.rules code,.rule code{font-family:'Space Mono',monospace;font-size:.84em;color:var(--blue);background:rgba(0,17,42,.7);padding:1px 8px;}
+
+/* "one tap" fan-out strip (slide: plumbing) */
+.taps{display:flex;align-items:center;gap:12px;flex-wrap:wrap;max-width:1620px;}
+.taps .taplabel{font-family:'Space Mono',monospace;font-size:22px;letter-spacing:.1em;color:var(--orange);text-transform:uppercase;}
+.taps .tapchip{font-family:'Space Mono',monospace;font-size:21px;color:var(--blue);border:2px solid rgba(0,164,235,.3);padding:8px 16px;background:rgba(0,164,235,.06);}
+.taps .tapsep{color:var(--body-ink);opacity:.45;}
+
+/* clickable breach cards + expand overlay */
+.breach-card{cursor:pointer;transition:transform .12s var(--ease),border-color .12s var(--ease);}
+.breach-card:hover{transform:translateY(-6px);border-color:rgba(255,139,0,.6);}
+.breach-card .more{margin-top:14px;font-family:'Space Mono',monospace;font-size:16px;letter-spacing:.1em;color:var(--blue);text-transform:uppercase;}
+.breach-overlay{position:absolute;inset:0;z-index:120;display:none;align-items:center;justify-content:center;background:rgba(0,10,26,.88);backdrop-filter:blur(3px);}
+.breach-overlay.open{display:flex;}
+.breach-panel{position:relative;width:1360px;max-width:92%;max-height:88%;overflow:auto;background:var(--void2);
+  border:2px solid rgba(0,164,235,.35);border-left:6px solid var(--orange);padding:52px 64px 44px;box-shadow:12px 12px 0 rgba(0,17,42,.6);}
+.breach-panel h3{font-family:'Tektur',sans-serif;font-weight:900;font-size:60px;color:var(--white);text-transform:uppercase;margin:6px 0 16px;letter-spacing:.01em;}
+.breach-close{position:absolute;top:22px;right:26px;font-family:'Space Mono',monospace;font-size:17px;letter-spacing:.1em;color:var(--white);background:var(--navy);border:2px solid rgba(0,164,235,.4);padding:8px 14px;cursor:pointer;}
+.bo-map{display:inline-block;font-family:'Space Mono',monospace;font-size:20px;letter-spacing:.06em;color:var(--orange);text-transform:uppercase;margin-bottom:24px;}
+.bo-body{display:flex;flex-direction:column;gap:15px;}
+.bo-step{display:flex;gap:20px;font-size:25px;line-height:1.42;color:var(--body-ink);}
+.bo-step .k{font-family:'Space Mono',monospace;font-weight:700;font-size:18px;letter-spacing:.08em;color:var(--blue);min-width:120px;text-transform:uppercase;padding-top:5px;flex-shrink:0;}
+.bo-step b{color:var(--white);} .bo-step i{color:#c9d6e8;}
+.bo-step code{font-family:'Space Mono',monospace;color:var(--blue);background:rgba(0,17,42,.7);padding:1px 7px;font-size:.9em;}
+.breach-panel .src{margin-top:24px;}
+
+/* ===========================================================
+   REVEAL ANIMATION — plays on the active (.visible) slide
+   =========================================================== */
+.reveal{opacity:0;transform:translateY(26px);transition:opacity .6s var(--ease),transform .6s var(--ease);transition-delay:var(--rd,0s);}
+.slide.visible .reveal{opacity:1;transform:none;}
+.reveal.rise{transform:translateY(60px);}
+
+/* ===========================================================
+   PERSISTENT CHROME (fixed to window, outside the stage)
+   =========================================================== */
+.navdots{position:fixed;right:26px;top:50%;transform:translateY(-50%);z-index:1000;display:flex;flex-direction:column;gap:14px;}
+.navdots button{width:14px;height:14px;border:2px solid var(--blue);background:transparent;padding:0;cursor:pointer;}
+.navdots button.on{background:var(--blue);box-shadow:0 0 10px rgba(0,164,235,.6);}
+.counter{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:1000;font-family:'Space Mono',monospace;
+  font-size:16px;letter-spacing:.1em;color:var(--white);background:rgba(0,17,42,.7);padding:6px 14px;border:1px solid rgba(0,164,235,.3);}
+.navhint{position:fixed;right:26px;bottom:24px;z-index:1000;font-family:'Space Mono',monospace;font-size:13px;letter-spacing:.14em;color:rgba(255,255,255,.5);text-transform:uppercase;}
+
+/* edit affordance */
+.edit-hotzone{position:fixed;top:0;left:0;width:80px;height:80px;z-index:10000;cursor:pointer;}
+.edit-toggle{position:fixed;top:18px;left:18px;z-index:10001;opacity:0;pointer-events:none;transition:opacity .3s ease;
+  font-size:20px;background:var(--navy);color:var(--white);border:2px solid var(--blue);padding:8px 12px;cursor:pointer;font-family:'Space Mono',monospace;}
+.edit-toggle.show,.edit-toggle.active{opacity:1;pointer-events:auto;}
+.edit-toggle.active{background:var(--orange);color:var(--navy);border-color:var(--void);}
+[contenteditable="true"]{outline:2px dashed var(--blue);outline-offset:4px;cursor:text;}
+.edit-banner{position:fixed;top:18px;left:50%;transform:translateX(-50%);z-index:10001;display:none;
+  font-family:'Space Mono',monospace;font-size:14px;letter-spacing:.08em;color:var(--navy);background:var(--orange);padding:8px 16px;}
+.edit-banner.show{display:block;}
+</style>
+</head>
+<body>
+<div class="deck-viewport">
+  <main class="deck-stage" id="deckStage">
+
+    <!-- shared atmosphere behind slides -->
+    <div class="atmos-bg"><div class="stars" id="stars"></div></div>
+
+    <!-- =========================================================
+         SLIDE 1 — TITLE
+         ========================================================= -->
+    <section class="slide title-slide active">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content center">
+        <div class="pill reveal" style="--rd:.05s">Hands-on Workshop</div>
+        <div class="eyebrow reveal" style="--rd:.15s;margin:34px 0 26px">▸ Exploit · Understand · Defend</div>
+        <h1 class="hero h-xl reveal" style="--rd:.22s;line-height:.9">APIs Under<br><span class="ink-orange txt-shadow">Attack</span></h1>
+        <p class="lede reveal" style="--rd:.5s;margin-top:40px">Hack a deliberately broken API, learn the <b>OWASP API Top 10</b>, then watch the platform catch <span class="g">every move</span> in real time.</p>
+        <div class="badges reveal" style="--rd:.65s;margin-top:42px">
+          <span class="badge fill-o brand">crAPI</span>
+          <span class="badge fill-g">OWASP API Top 10</span>
+          <span class="badge out-b">Catch It Live</span>
+        </div>
+      </div>
+      <div class="footline">apidays // Bangalore // AUG 2026</div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 2 — HOUSE RULES
+         ========================================================= -->
+    <section class="slide">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content" style="padding:80px 128px">
+        <div class="pill reveal">Before We Hack · Rules of the Room</div>
+        <h2 class="headline h-sm reveal" style="--rd:.1s;margin:22px 0 28px;color:var(--white)">House Rules</h2>
+        <div class="rules reveal" style="--rd:.22s">
+          <div class="rule"><span class="rn">01</span><div class="rt"><h4>Chatham House Rule</h4><p>What's shared here, stays here. Borrow the lessons — not the names.</p></div></div>
+          <div class="rule"><span class="rn">02</span><div class="rt"><h4>No such thing as a silly question</h4><p>The only dumb question is the one you <code>catch (e) { /* ignore */ }</code>. Ask it out loud.</p></div></div>
+          <div class="rule"><span class="rn">03</span><div class="rt"><h4>Only hack what we hand you</h4><p>The crAPI box is fair game. The conference Wi-Fi, your neighbour, and prod are strictly <code>403 Forbidden</code>.</p></div></div>
+          <div class="rule"><span class="rn">04</span><div class="rt"><h4>Break it, then break it again</h4><p><code>id=1337</code>, weird payloads, evil edge cases — reckless curiosity is the entire point today.</p></div></div>
+          <div class="rule"><span class="rn">05</span><div class="rt"><h4>Stuck? <code>raise Hand()</code></h4><p>Rubber-duck your neighbour first, then wave me over. No suffering in silence.</p></div></div>
+        </div>
+        <div class="src reveal" style="--rd:.62s;color:var(--green);letter-spacing:.16em;font-size:18px">▸ GLHF — GOOD LUCK, HAVE FUN · PRESS → TO INSERT COIN</div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 3 — APIS RUN EVERYTHING (big stat)
+         ========================================================= -->
+    <section class="slide">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content">
+        <div class="pill blue reveal">Foundations / 01</div>
+        <h2 class="headline h-md reveal" style="--rd:.1s;margin:24px 0 18px">APIs are the internet's plumbing</h2>
+        <p class="lede reveal" style="--rd:.18s;margin-bottom:30px">Every app you touched today — banking, ride-hailing, streaming, checkout — is really a swarm of API calls behind a screen. A single tap can fan out into dozens of them.</p>
+        <div class="taps reveal" style="--rd:.28s;margin-bottom:38px">
+          <span class="taplabel">One tap →</span>
+          <span class="tapchip">auth</span><span class="tapsep">·</span>
+          <span class="tapchip">profile</span><span class="tapsep">·</span>
+          <span class="tapchip">catalog</span><span class="tapsep">·</span>
+          <span class="tapchip">pricing</span><span class="tapsep">·</span>
+          <span class="tapchip">payment</span><span class="tapsep">·</span>
+          <span class="tapchip">fraud-check</span><span class="tapsep">·</span>
+          <span class="tapchip">analytics</span>
+        </div>
+        <div class="statgrid" style="max-width:1560px">
+          <div class="stat reveal" style="--rd:.38s"><span class="cb tl"></span><span class="cb brr"></span>
+            <div class="num">83%<span style="font-size:30px">*</span></div><div class="lbl">of web traffic is API traffic*</div></div>
+          <div class="stat reveal" style="--rd:.48s"><span class="cb tl"></span><span class="cb brr"></span>
+            <div class="num o">#1</div><div class="lbl">attack vector for modern apps</div></div>
+          <div class="stat reveal" style="--rd:.58s"><span class="cb tl"></span><span class="cb brr"></span>
+            <div class="num g">∞</div><div class="lbl">shadow &amp; zombie endpoints nobody tracks</div></div>
+        </div>
+        <div class="src reveal" style="--rd:.68s">* Source: Akamai State of the Internet — verify the latest published figure before presenting.</div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 4 — IT'S ALREADY HAPPENING (2025-26 breaches)
+         Cards are clickable → openBreach() opens a brief story overlay
+         ========================================================= -->
+    <section class="slide">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content">
+        <div class="pill reveal">Recent History / 2025–2026</div>
+        <h2 class="headline h-md reveal" style="--rd:.1s;margin:26px 0 20px;color:var(--white)">This isn't theoretical.</h2>
+        <p class="lede reveal" style="--rd:.18s;margin-bottom:36px">Three real API failures from the last 18 months — each maps straight onto the OWASP API Top 10.</p>
+        <div class="statgrid" style="max-width:1620px;align-items:stretch">
+          <div class="card danger reveal breach-card" style="--rd:.3s;display:flex;flex-direction:column" onclick="openBreach('mchire')"><span class="cb tl"></span><span class="cb brr"></span>
+            <span class="datechip">JUN 2025</span>
+            <h3>McDonald's “McHire”</h3>
+            <p style="flex:1">Admin login of <b style="color:var(--white)">123456 / 123456</b> plus an IDOR on the applicant API — increment an ID, read anyone's record. Up to ~64M applicants exposed.</p>
+            <span class="tag ink-orange" style="margin-top:16px">API1 BOLA + API2 Broken Auth</span>
+            <span class="more">▸ Click for the story</span></div>
+          <div class="card danger reveal breach-card" style="--rd:.42s;display:flex;flex-direction:column" onclick="openBreach('servicenow')"><span class="cb tl"></span><span class="cb brr"></span>
+            <span class="datechip">JUN 2026</span>
+            <h3>ServiceNow</h3>
+            <p style="flex:1">An API endpoint left with <b style="color:var(--white)">authentication turned off</b> let unauthenticated requests query customer instance tables.</p>
+            <span class="tag ink-orange" style="margin-top:16px">API2 Broken Auth + API8 Misconfig</span>
+            <span class="more">▸ Click for the story</span></div>
+          <div class="card danger reveal breach-card" style="--rd:.54s;display:flex;flex-direction:column" onclick="openBreach('deepseek')"><span class="cb tl"></span><span class="cb brr"></span>
+            <span class="datechip">JAN 2025</span>
+            <h3>DeepSeek</h3>
+            <p style="flex:1">A public, <b style="color:var(--white)">unauthenticated database</b> exposed 1M+ log lines — plaintext chat history and live API keys.</p>
+            <span class="tag ink-orange" style="margin-top:16px">API8 Misconfig + API2 Broken Auth</span>
+            <span class="more">▸ Click for the story</span></div>
+        </div>
+        <div class="src reveal" style="--rd:.66s">Tap any card for the full story. Sources: CSO Online / Dark Reading (McHire) · BleepingComputer / TechCrunch (ServiceNow) · Wiz Research (DeepSeek). Figures as reported; “64M” is disputed by the vendor.</div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 6 — MEET OWASP (colored ground for rhythm)
+         ========================================================= -->
+    <section class="slide on-color">
+      <div class="surface-blue" style="position:absolute;inset:0"></div>
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content">
+        <div class="pill reveal">The Playbook</div>
+        <h2 class="headline h-md reveal" style="--rd:.1s;margin:26px 0 22px">The OWASP API<br>Security Top 10</h2>
+        <p class="lede reveal" style="--rd:.2s;margin-bottom:30px">OWASP is a nonprofit that catalogs the most critical security risks on the web. The <b>API Security Top 10</b> is the field guide to exactly how APIs get broken — and it's what crAPI was built to teach.</p>
+        <div class="notechip reveal" style="--rd:.34s">◉ Current edition: 2023 — there is no 2025 API edition (yet)</div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 7 — THE TOP 10 LIST
+         ========================================================= -->
+    <section class="slide">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content" style="padding:88px 128px">
+        <div class="pill blue reveal">API1 – API10</div>
+        <h2 class="headline h-sm reveal" style="--rd:.1s;margin:22px 0 26px;color:var(--white)">Ten ways to break an API</h2>
+        <div class="owasp reveal" style="--rd:.22s">
+          <div class="row hot"><span class="code">API1</span><div><span class="nm">BOLA</span> <span class="gl">— swap an ID, read data you don't own.</span></div></div>
+          <div class="row"><span class="code">API2</span><div><span class="nm">Broken Auth</span> <span class="gl">— weak logins, guessable tokens.</span></div></div>
+          <div class="row"><span class="code">API3</span><div><span class="nm">Property-Level Authz</span> <span class="gl">— over-exposed or mass-assigned fields.</span></div></div>
+          <div class="row"><span class="code">API4</span><div><span class="nm">Resource Consumption</span> <span class="gl">— no rate limits → DoS &amp; big bills.</span></div></div>
+          <div class="row"><span class="code">API5</span><div><span class="nm">Broken Function Authz</span> <span class="gl">— a user calls admin actions.</span></div></div>
+          <div class="row"><span class="code">API6</span><div><span class="nm">Sensitive Business Flows</span> <span class="gl">— checkout/signup abused at scale.</span></div></div>
+          <div class="row"><span class="code">API7</span><div><span class="nm">SSRF</span> <span class="gl">— API fetches an attacker's URL.</span></div></div>
+          <div class="row"><span class="code">API8</span><div><span class="nm">Misconfiguration</span> <span class="gl">— defaults, verbose errors, open CORS.</span></div></div>
+          <div class="row"><span class="code">API9</span><div><span class="nm">Unsafe Consumption</span> <span class="gl">— blindly trusting third-party APIs.</span></div></div>
+          <div class="row"><span class="code">API10</span><div><span class="nm">Inventory Mgmt</span> <span class="gl">— shadow &amp; zombie endpoints.</span></div></div>
+        </div>
+        <div class="src reveal" style="--rd:.4s">OWASP API Security Top 10 — 2023 edition (owasp.org/API-Security). Highlighted: API1 BOLA, the most common API risk.</div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 8 — SPOTLIGHT: BOLA (API1)
+         ========================================================= -->
+    <section class="slide orange-frame">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content">
+        <div class="pill reveal">API1 · The #1 Risk</div>
+        <h2 class="headline h-sm reveal" style="--rd:.1s;margin:22px 0 18px;color:var(--white)">Broken Object Level Authorization</h2>
+        <p class="lede reveal" style="--rd:.2s;margin-bottom:34px">The server returns the object you asked for — but <span class="o">never checks that you own it.</span> Change the ID, get someone else's data. It's the flaw crAPI teaches first.</p>
+        <div class="req reveal" style="--rd:.34s;max-width:1400px">
+          <div class="rh"><span>◉ Intercepted request</span><span><span class="brand">crAPI</span> · identity service</span></div>
+          <code><span class="m">GET</span> /identity/api/v2/user/dashboard?id=<span class="hl">1337</span></code>
+          <span class="flag">⚠ You are not user 1337 — but the API answered anyway.</span>
+        </div>
+        <p class="small reveal" style="--rd:.5s;margin-top:30px;max-width:1300px"><b style="color:var(--orange)">The lesson:</b> authentication proves <i>who you are.</i> Authorization proves <i>what you're allowed to touch.</i> BOLA is forgetting the second one.</p>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 9 — YOUR PLAYGROUND: crAPI
+         ========================================================= -->
+    <section class="slide">
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content">
+        <div class="pill green reveal">The Lab</div>
+        <h2 class="headline h-md reveal" style="--rd:.1s;margin:26px 0 20px;color:var(--white)">Meet <span class="ink-green brand">crAPI</span></h2>
+        <p class="lede reveal" style="--rd:.2s;margin-bottom:44px">The <i>completely ridiculous API</i> — an intentionally broken app (a car-service platform) built by OWASP to teach the API Top 10. For the next hour, breaking it is your job.</p>
+        <div class="statgrid" style="max-width:1560px">
+          <div class="card good reveal" style="--rd:.32s"><span class="cb tl"></span><span class="cb brr"></span>
+            <h3 class="ink-green">A real-ish app</h3><p>Signup, login, vehicles, shop, community — it behaves like a genuine product.</p></div>
+          <div class="card good reveal" style="--rd:.44s"><span class="cb tl"></span><span class="cb brr"></span>
+            <h3 class="ink-green">Deliberately broken</h3><p>BOLA, broken auth, mass assignment, SSRF — the Top 10, waiting to be found.</p></div>
+          <div class="card good reveal" style="--rd:.56s"><span class="cb tl"></span><span class="cb brr"></span>
+            <h3 class="ink-green">Safe to hack</h3><p>It's a disposable instance deployed just for this room. Go wild.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         SLIDE 9 — CLOSING CTA
+         ========================================================= -->
+    <section class="slide orange-frame">
+      <div class="landscape" id="landscape"></div>
+      <span class="frame-br tl"></span><span class="frame-br tr"></span><span class="frame-br bl"></span><span class="frame-br brr"></span>
+      <div class="slide-content center">
+        <div class="eyebrow reveal ink-orange" style="margin-bottom:26px">▸ Your instance is warm</div>
+        <h2 class="hero h-lg reveal" style="--rd:.12s">Let's break<br><span class="ink-orange txt-shadow">some APIs.</span></h2>
+        <div class="badges reveal" style="--rd:.4s;margin-top:40px">
+          <span class="badge out-b">Lab URL: ____________</span>
+          <span class="badge out-b">Your tenant: ____________</span>
+        </div>
+        <button class="pixel-btn reveal" style="--rd:.55s;margin-top:44px" onclick="deck.next()">Start the Lab »</button>
+      </div>
+      <div class="footline">apidays // Bangalore // AUG 2026</div>
+    </section>
+
+    <!-- breach-story overlay (populated by openBreach); lives inside the stage so it scales -->
+    <div class="breach-overlay" id="breachOverlay" onclick="closeBreach(event)">
+      <div class="breach-panel">
+        <button class="breach-close" onclick="closeBreach(event,true)">✕ CLOSE · ESC</button>
+        <span class="datechip" id="boDate"></span>
+        <h3 id="boTitle"></h3>
+        <div class="bo-map" id="boMap"></div>
+        <div class="bo-body" id="boBody"></div>
+        <div class="src" id="boSrc"></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- persistent chrome -->
+<nav class="navdots" id="navdots" aria-label="Slide navigation"></nav>
+<div class="counter" id="counter">01 / 09</div>
+<div class="navhint">Use keys ← →</div>
+
+<!-- inline editing affordances -->
+<div class="edit-hotzone" id="editHotzone" title="Edit mode (E)"></div>
+<button class="edit-toggle" id="editToggle" title="Edit mode (E)">✏ EDIT</button>
+<div class="edit-banner" id="editBanner">EDIT MODE — click any text · Ctrl/⌘+S to save · E to exit</div>
+
+<script>
+/* ===========================================================
+   SLIDE PRESENTATION CONTROLLER
+   =========================================================== */
+class SlidePresentation{
+  constructor(){
+    this.slides=[...document.querySelectorAll('.slide')];
+    this.stage=document.getElementById('deckStage');
+    this.i=0;
+    this.overlayOpen=false;
+    this.buildDots();
+    this.scale();addEventListener('resize',()=>this.scale());
+    this.keys();this.touch();this.wheel();
+    this.show(0);
+    this.spawnStars();this.spawnLandscape();
+  }
+  scale(){
+    const f=Math.min(innerWidth/1920,innerHeight/1080);
+    const x=(innerWidth-1920*f)/2, y=(innerHeight-1080*f)/2;
+    this.stage.style.transform=`translate(${x}px,${y}px) scale(${f})`;
+  }
+  buildDots(){
+    const n=document.getElementById('navdots');
+    this.slides.forEach((_,k)=>{const b=document.createElement('button');
+      b.setAttribute('aria-label','Go to slide '+(k+1));
+      b.onclick=()=>this.show(k);n.appendChild(b);});
+    this.dots=[...n.children];
+  }
+  show(k){
+    this.i=Math.max(0,Math.min(k,this.slides.length-1));
+    this.slides.forEach((s,j)=>{s.classList.toggle('active',j===this.i);s.classList.toggle('visible',j===this.i);});
+    this.dots.forEach((d,j)=>d.classList.toggle('on',j===this.i));
+    document.getElementById('counter').textContent=String(this.i+1).padStart(2,'0')+' / '+String(this.slides.length).padStart(2,'0');
+  }
+  next(){this.show(this.i+1);} prev(){this.show(this.i-1);}
+  keys(){addEventListener('keydown',e=>{
+    if(e.target.getAttribute && e.target.getAttribute('contenteditable')==='true') return;
+    // when a breach story is open, trap keys: Esc closes it, everything else is ignored
+    if(this.overlayOpen){ if(e.key==='Escape') closeBreach(null,true); e.preventDefault(); return; }
+    if(['ArrowRight','ArrowDown',' ','PageDown'].includes(e.key)){e.preventDefault();this.next();}
+    else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();this.prev();}
+    else if(e.key==='Home'){this.show(0);} else if(e.key==='End'){this.show(this.slides.length-1);}
+  });}
+  touch(){let x0=null,y0=null;
+    addEventListener('touchstart',e=>{x0=e.touches[0].clientX;y0=e.touches[0].clientY;},{passive:true});
+    addEventListener('touchend',e=>{if(this.overlayOpen||x0==null)return;const dx=e.changedTouches[0].clientX-x0,dy=e.changedTouches[0].clientY-y0;
+      if(Math.max(Math.abs(dx),Math.abs(dy))>50){ (Math.abs(dx)>Math.abs(dy)? dx<0:dy<0)?this.next():this.prev(); }
+      x0=y0=null;});}
+  wheel(){let lock=false;addEventListener('wheel',e=>{if(this.overlayOpen||lock)return;if(Math.abs(e.deltaY)<20)return;
+    lock=true;e.deltaY>0?this.next():this.prev();setTimeout(()=>lock=false,800);},{passive:true});}
+  spawnStars(){
+    const S=document.getElementById('stars');const cols=['#00A4EB','#FF8B00','#00CD63','#FFFFFF'];
+    const seed=[7,19,31,43,58,66,72,84,91,12,26,38,49,61,77,88,5,23,55,69,33,47,81,95];
+    seed.forEach((v,k)=>{const d=document.createElement('div');d.className='star';
+      d.style.left=((v*13)%100)+'%';d.style.top=((v*7+k*11)%100)+'%';
+      d.style.background=cols[k%cols.length];d.style.animationDelay=(k*0.12)+'s';
+      if(k%5===0){d.style.width='6px';d.style.height='6px';}S.appendChild(d);});
+  }
+  spawnLandscape(){
+    const L=document.getElementById('landscape');if(!L)return;
+    const h=[40,64,52,80,58,96,44,72,50,88,60,76,48,68,54,92,42,70];
+    h.forEach(v=>{const m=document.createElement('div');m.className='mtn';m.style.height=v+'%';L.appendChild(m);});
+  }
+}
+const deck=new SlidePresentation();
+
+/* ===========================================================
+   CLICKABLE BREACH STORIES (slide 4)
+   Click a card → openBreach() fills and shows the overlay.
+   Edit these steps to change what each story says.
+   =========================================================== */
+const BREACHES={
+  mchire:{date:'JUN 2025', title:"McDonald's &ldquo;McHire&rdquo;", map:'API1 BOLA + API2 Broken Authentication',
+    src:'Sources: CSO Online, Dark Reading (2025).',
+    steps:[
+      ['The app',"McDonald's job-applicant chatbot &ldquo;Olivia,&rdquo; built by Paradox.ai, screens millions of hourly-wage applicants."],
+      ['Flaw #1',"The admin panel accepted the <b>default login</b> <code>123456 / 123456</code> &mdash; nobody had changed it."],
+      ['Flaw #2',"Once inside, an internal API returned <b>any applicant by numeric ID</b> &mdash; just increment the number (IDOR / BOLA)."],
+      ['Impact',"An endpoint exposed up to <b>~64M applicant records</b> (names, emails, phones, chat logs), fixed within ~2 hours of disclosure. <i>Paradox disputes the figure &mdash; says only 5 records were actually retrieved.</i>"],
+      ['Lesson',"The two most basic API failures &mdash; a default password and a missing ownership check &mdash; chained into a mega-exposure."]
+    ]},
+  servicenow:{date:'JUN 2026', title:'ServiceNow', map:'API2 Broken Authentication + API8 Misconfiguration',
+    src:'Sources: BleepingComputer, TechCrunch, The Hacker News (2026).',
+    steps:[
+      ['The app',"ServiceNow runs IT-ops, HR and internal workflows for thousands of enterprises &mdash; instances full of sensitive records."],
+      ['The flaw',"An API endpoint was configured with authentication effectively <b>turned off</b> (<code>requires_authentication = false</code>)."],
+      ['The abuse',"<b>Unauthenticated</b> HTTP requests could query customer instance tables &mdash; tickets, employee records, internal docs."],
+      ['Scope',"A subset of customer instances on certain older release configs. Activity was attributed largely to <b>researchers / bug-bounty testing</b>, not confirmed malicious theft. Patched within days."],
+      ['Lesson',"&ldquo;Auth optional&rdquo; is auth off. A single misconfigured flag (API8) becomes broken authentication (API2)."]
+    ]},
+  deepseek:{date:'JAN 2025', title:'DeepSeek', map:'API8 Misconfiguration + API2 Missing Authentication',
+    src:'Sources: Wiz Research, The Register (2025).',
+    steps:[
+      ['The app',"DeepSeek, the breakout AI chatbot, scaled to millions of users in a matter of weeks."],
+      ['The flaw',"A <b>public, unauthenticated database</b> (ClickHouse) &mdash; its HTTP interface let anyone run SQL straight from a browser."],
+      ['Discovery',"Wiz Research found it wide open to the internet, no credentials required."],
+      ['Impact',"<b>1M+ log lines</b> exposed &mdash; plaintext chat history, <b>live API keys</b>, backend metadata; full database control was possible."],
+      ['Lesson',"The fastest-growing AI app shipped its backend with no front-door lock. Misconfig (API8) + missing auth (API2)."]
+    ]}
+};
+function openBreach(k){
+  const b=BREACHES[k]; if(!b) return;
+  document.getElementById('boDate').textContent=b.date;
+  document.getElementById('boTitle').innerHTML=b.title;
+  document.getElementById('boMap').textContent=b.map;
+  document.getElementById('boBody').innerHTML=b.steps.map(s=>`<div class="bo-step"><span class="k">${s[0]}</span><div>${s[1]}</div></div>`).join('');
+  document.getElementById('boSrc').textContent=b.src;
+  document.getElementById('breachOverlay').classList.add('open');
+  deck.overlayOpen=true;
+}
+function closeBreach(e,force){
+  if(force || (e && e.target && e.target.id==='breachOverlay')){
+    document.getElementById('breachOverlay').classList.remove('open');
+    deck.overlayOpen=false;
+  }
+}
+
+/* ===========================================================
+   INLINE EDITING — JS hover (400ms grace) + E key + localStorage
+   =========================================================== */
+const editor={
+  isActive:false,
+  toggle(){
+    this.isActive=!this.isActive;
+    const t=document.getElementById('editToggle'), b=document.getElementById('editBanner');
+    t.classList.toggle('active',this.isActive);t.classList.toggle('show',this.isActive);
+    b.classList.toggle('show',this.isActive);
+    document.querySelectorAll('.slide h1,.slide h2,.slide h3,.slide h4,.slide p,.badge,.pill,.owasp .nm,.owasp .gl,.finding .nm,.flow h4,.flow p,.card h3,.stat .lbl,.notechip,.footline')
+      .forEach(el=>el.setAttribute('contenteditable',this.isActive?'true':'false'));
+  }
+};
+document.getElementById('editToggle').addEventListener('click',()=>editor.toggle());
+const hz=document.getElementById('editHotzone'), et=document.getElementById('editToggle');let hideT=null;
+hz.addEventListener('mouseenter',()=>{clearTimeout(hideT);et.classList.add('show');});
+hz.addEventListener('mouseleave',()=>{hideT=setTimeout(()=>{if(!editor.isActive)et.classList.remove('show');},400);});
+et.addEventListener('mouseenter',()=>clearTimeout(hideT));
+et.addEventListener('mouseleave',()=>{hideT=setTimeout(()=>{if(!editor.isActive)et.classList.remove('show');},400);});
+hz.addEventListener('click',()=>editor.toggle());
+document.addEventListener('keydown',e=>{
+  if((e.key==='e'||e.key==='E')&&e.target.getAttribute('contenteditable')!=='true'){editor.toggle();}
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();
+    localStorage.setItem('akamai-deck-html',document.querySelector('.deck-stage').innerHTML);
+    const b=document.getElementById('editBanner');const o=b.textContent;b.textContent='✓ SAVED to this browser';
+    setTimeout(()=>b.textContent=o,1400);}
+});
+/* restore any locally-saved edits */
+(function(){const saved=localStorage.getItem('akamai-deck-html');
+  if(saved){document.querySelector('.deck-stage').innerHTML=saved;deck.slides=[...document.querySelectorAll('.slide')];deck.show(deck.i);}
+})();
+</script>
+</body>
+</html>
